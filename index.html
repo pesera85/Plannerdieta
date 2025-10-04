@@ -1,0 +1,382 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Planner Dieta – v11 (preset + semaforo + pasti dinamici)</title>
+<style>
+:root{
+  --bg:#0f172a;--card:#111827;--muted:#9ca3af;--acc:#22c55e;--grid:#1f2937;
+  --kcal:#374151; --prot:#0ea5e9; --carb:#f59e0b; --fat:#ef4444; --veg:#16a34a;
+  --ok:#16a34a; --mid:#f59e0b; --bad:#ef4444;
+}
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,Ubuntu;background:var(--bg);color:#e5e7eb}
+header{padding:12px 16px;border-bottom:1px solid var(--grid)}
+h1{margin:0;font-size:18px}
+.small{color:#9ca3af;font-size:12px;margin-top:4px}
+.wrap{max-width:1100px;margin:0 auto;padding:14px}
+.card{background:#111827;border:1px solid #1f2937;border-radius:12px;padding:12px;margin-bottom:14px}
+button{background:#0b1220;border:1px solid #1f2937;color:#e5e7eb;padding:9px 12px;border-radius:12px;cursor:pointer;white-space:nowrap}
+button.primary{background:#22c55e;border-color:#16a34a;color:#041b0a;font-weight:700}
+.btns{display:flex;gap:8px;flex-wrap:wrap}
+.row{display:grid;gap:8px}
+select,input{width:100%;padding:10px;border-radius:10px;border:1px solid #374151;background:#0b1220;color:#e5e7eb}
+.mealTitle{font-weight:800;margin:6px 2px 12px}
+.subrow{display:grid;grid-template-columns:repeat(5,1fr);gap:8px}
+.label{font-size:11px;color:#cbd5e1;margin-bottom:4px}
+.meta{font-size:12px;color:#9ca3af}
+.badge{display:inline-block;padding:4px 8px;border-radius:999px;border:1px solid #1f2937;background:#0b1220}
+.kcal{background-color:rgba(55,65,81,.25);border-color:#374151}
+.prot{background-color:rgba(14,165,233,.18);border-color:#0ea5e9}
+.carb{background-color:rgba(245,158,11,.18);border-color:#f59e0b}
+.fat{background-color:rgba(239,68,68,.18);border-color:#ef4444}
+.sectionTitle{font-size:14px;margin:4px 0 10px;font-weight:800}
+.note{color:#9ca3af;font-size:12px}
+.totals{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:10px}
+.pill{background:#0b1220;border:1px solid #1f2937;padding:10px;border-radius:12px;text-align:center}
+.pill.ok{box-shadow:0 0 0 2px var(--ok) inset}
+.pill.mid{box-shadow:0 0 0 2px var(--mid) inset}
+.pill.bad{box-shadow:0 0 0 2px var(--bad) inset}
+
+/* Giorni scrollabili */
+.daysWrap{display:block;overflow-x:auto; -webkit-overflow-scrolling: touch; scrollbar-width:thin; border:1px dashed #243244; border-radius:10px; padding:6px}
+.days{display:inline-flex;gap:8px;flex-wrap:nowrap;min-width:max-content}
+.day{padding:8px 12px;border:1px solid #1f2937;border-radius:999px;background:#0b1220;color:#e5e7eb;cursor:pointer;min-width:110px;text-align:center;flex:0 0 auto}
+.day.active{background:#22c55e;color:#08230f;border-color:#16a34a;font-weight:800}
+
+.mealtabs{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.tab{padding:8px 12px;border:1px solid #1f2937;border-radius:999px;background:#0b1220;color:#e5e7eb;cursor:pointer}
+.tab.active{background:#1e293b;border-color:#334155;font-weight:800}
+
+.group{border:1px dashed #243244;border-radius:10px;padding:10px}
+.groupHeader{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}
+.groupTitle{display:flex;align-items:center;gap:8px;font-weight:700}
+.dot{width:10px;height:10px;border-radius:999px}
+.dot.prot{background:#0ea5e9}
+.dot.carb{background:#f59e0b}
+.dot.veg{background:#16a34a}
+.dot.fat{background:#ef4444}
+.groupRows{display:grid;gap:10px}
+.hr{height:1px;background:#1f2937;margin:12px 0}
+@media(max-width:880px){.subrow{grid-template-columns:repeat(2,1fr)}}
+</style>
+</head>
+<body>
+<header>
+  <h1>Planner Dieta – v11</h1>
+  <div class="small">Preset attuali + semaforo sui target + aggiungi/elimina pasto (per giorno). Se serve, “Svuota cache v11”.</div>
+</header>
+
+<div class="wrap">
+
+  <div class="card">
+    <div class="sectionTitle">Target Giornalieri</div>
+    <div class="btns">
+      <span class="note">P</span><input id="tP" type="number" value="150" style="width:80px">
+      <span class="note">C</span><input id="tC" type="number" value="320" style="width:80px">
+      <span class="note">F</span><input id="tF" type="number" value="65" style="width:80px">
+      <span class="note">kcal</span><input id="tK" type="number" value="2600" style="width:90px">
+      <button class="primary" onclick="saveTargets()">Salva</button>
+      <button onclick="clearCache()">Svuota cache v11</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="sectionTitle">Giorni & Pasti</div>
+    <div class="daysWrap"><div class="days" id="days"></div></div>
+    <div class="mealtabs" id="mealtabs"></div>
+    <div class="btns" style="margin-top:8px">
+      <button onclick="prevMeal()">← Pasto prec.</button>
+      <button onclick="nextMeal()">Pasto succ. →</button>
+      <button class="primary" onclick="addMeal()">+ Aggiungi pasto</button>
+      <button onclick="deleteCurrentMeal()">🗑 Elimina pasto</button>
+      <button onclick="copyPrevDay()">Copia dal giorno precedente</button>
+      <button onclick="resetDay()">Reset giorno</button>
+      <button onclick="resetWeek()">Reset settimana</button>
+      <button onclick="exportWeek()">Esporta settimana (CSV)</button>
+    </div>
+  </div>
+
+  <div id="mealContainer"></div>
+
+  <div class="card">
+    <div class="sectionTitle">Totale Giorno</div>
+    <div class="totals">
+      <div class="pill" id="pillP"><div id="totP">0</div><div class="note">Proteine (g)</div></div>
+      <div class="pill" id="pillC"><div id="totC">0</div><div class="note">Carbo (g)</div></div>
+      <div class="pill" id="pillF"><div id="totF">0</div><div class="note">Grassi (g)</div></div>
+      <div class="pill" id="pillK"><div id="totK">0</div><div class="note">Kcal</div></div>
+    </div>
+  </div>
+
+</div>
+
+<script>
+const $id=(id)=>document.getElementById(id);
+const setText=(id,txt)=>{const el=$id(id); if(el) el.innerHTML=txt;};
+
+const DAYS=["Lunedì","Martedì","Mercoledì","Giovedì","Venerdì","Sabato","Domenica"];
+const K_WEEK='v11_week', K_DAY='v11_day', K_MEAL='v11_meal', K_TGT='v11_targets';
+
+const LIB={
+  proteina:{ "Petto di pollo":{P:23,C:0,F:2},"Tacchino":{P:22,C:0,F:1.5},"Manzo magro":{P:21,C:0,F:5},"Bresaola":{P:32,C:1,F:2},"Tonno al naturale":{P:25,C:0,F:1},"Salmone":{P:20,C:0,F:13},"Merluzzo":{P:18,C:0,F:1},"Uova intere":{P:12,C:1.1,F:10},"Albumi":{P:11,C:0.7,F:0.2},"Yogurt greco 0%":{P:10,C:4,F:0.4},"Whey (polvere)":{P:80,C:8,F:6} },
+  carbo:{ "Riso basmati (crudo)":{P:7,C:78,F:0.6},"Riso integrale (crudo)":{P:7.5,C:76,F:2},"Pasta integrale (crudo)":{P:13,C:70,F:2},"Pane integrale":{P:9,C:45,F:3.5},"Avena":{P:13.5,C:66,F:7},"Patate":{P:2,C:17,F:0.1},"Patate dolci":{P:1.6,C:20,F:0.1},"Quinoa (cruda)":{P:14,C:64,F:6},"Cous cous integrale":{P:12,C:70,F:2},"Banana":{P:1.1,C:23,F:0.3} },
+  verdura:{ "Spinaci":{P:2.9,C:3,F:0.3},"Zucchine":{P:1.2,C:3.1,F:0.3},"Broccoli":{P:3,C:7,F:0.4},"Peperoni":{P:1,C:6,F:0.3},"Pomodoro":{P:0.9,C:3.9,F:0.2},"Lattuga":{P:1.4,C:2.9,F:0.2} },
+  grasso:{ "Olio EVO":{P:0,C:0,F:100},"Avocado":{P:2,C:9,F:15},"Mandorle":{P:21,C:22,F:50},"Noci":{P:15,C:14,F:65},"Fiocchi di latte":{P:12,C:3,F:4},"Mozzarella light":{P:20,C:3,F:8},"Parmigiano":{P:33,C:0,F:28} }
+};
+
+function makeRow(cat,food,g){ return {cat,food,g}; }
+function day(...meals){ return meals; }
+const DEF=[
+  day(
+    {name:'Colazione', rows:[makeRow('proteina','Uova intere',120), makeRow('proteina','Albumi',150), makeRow('carbo','Pane integrale',50), makeRow('verdura','Spinaci',80)]},
+    {name:'Spuntino', rows:[makeRow('proteina','Yogurt greco 0%',200), makeRow('grasso','Mandorle',20), makeRow('carbo','Banana',100)]},
+    {name:'Pranzo', rows:[makeRow('proteina','Petto di pollo',180), makeRow('carbo','Riso basmati (crudo)',120), makeRow('verdura','Zucchine',200)]},
+    {name:'Pre-Workout', rows:[makeRow('proteina','Bresaola',60), makeRow('carbo','Pane integrale',70)]},
+    {name:'Post-Workout', rows:[makeRow('proteina','Tonno al naturale',120), makeRow('carbo','Pasta integrale (crudo)',100), makeRow('verdura','Broccoli',150)]},
+    {name:'Cena', rows:[makeRow('proteina','Salmone',160), makeRow('carbo','Patate',220), makeRow('verdura','Lattuga',100)]}
+  ),
+  day(
+    {name:'Colazione', rows:[makeRow('proteina','Uova intere',100), makeRow('proteina','Albumi',60), makeRow('carbo','Avena',40), makeRow('proteina','Whey (polvere)',20), makeRow('carbo','Banana',100)]},
+    {name:'Spuntino', rows:[makeRow('proteina','Yogurt greco 0%',200), makeRow('grasso','Mandorle',20)]},
+    {name:'Pranzo', rows:[makeRow('proteina','Petto di pollo',180), makeRow('carbo','Riso integrale (crudo)',110), makeRow('verdura','Broccoli',200)]},
+    {name:'Cena', rows:[makeRow('proteina','Merluzzo',200), makeRow('carbo','Patate dolci',250), makeRow('verdura','Zucchine',200)]}
+  ),
+  day(
+    {name:'Colazione', rows:[makeRow('proteina','Uova intere',120), makeRow('proteina','Albumi',100), makeRow('carbo','Pane integrale',40), makeRow('grasso','Avocado',75)]},
+    {name:'Spuntino', rows:[makeRow('proteina','Yogurt greco 0%',200), makeRow('grasso','Mandorle',20)]},
+    {name:'Pranzo', rows:[makeRow('proteina','Tacchino',200), makeRow('carbo','Cous cous integrale',120), makeRow('verdura','Broccoli',200)]},
+    {name:'Cena', rows:[makeRow('proteina','Salmone',180), makeRow('carbo','Quinoa (cruda)',100), makeRow('verdura','Lattuga',100)]}
+  ),
+  day(
+    {name:'Colazione', rows:[makeRow('proteina','Uova intere',150), makeRow('proteina','Albumi',150), makeRow('verdura','Peperoni',80), makeRow('carbo','Pane integrale',60)]},
+    {name:'Spuntino', rows:[makeRow('proteina','Yogurt greco 0%',200), makeRow('grasso','Mandorle',20)]},
+    {name:'Pranzo', rows:[makeRow('proteina','Petto di pollo',200), makeRow('carbo','Pasta integrale (crudo)',100), makeRow('verdura','Zucchine',200)]},
+    {name:'Cena', rows:[makeRow('proteina','Tonno al naturale',200), makeRow('carbo','Patate',250), makeRow('verdura','Lattuga',100)]}
+  ),
+  day(
+    {name:'Colazione', rows:[makeRow('carbo','Avena',40), makeRow('proteina','Whey (polvere)',25), makeRow('proteina','Albumi',100)]},
+    {name:'Pranzo', rows:[makeRow('proteina','Petto di pollo',180), makeRow('carbo','Riso basmati (crudo)',150), makeRow('verdura','Zucchine',200)]},
+    {name:'Pre-Workout', rows:[makeRow('carbo','Pane integrale',100), makeRow('proteina','Bresaola',60)]},
+    {name:'Post-Workout', rows:[makeRow('carbo','Pasta integrale (crudo)',130), makeRow('proteina','Tonno al naturale',120), makeRow('verdura','Broccoli',150)]},
+    {name:'Cena', rows:[makeRow('proteina','Salmone',180), makeRow('carbo','Patate dolci',250), makeRow('verdura','Lattuga',100)]}
+  ),
+  day(
+    {name:'Colazione', rows:[makeRow('proteina','Uova intere',150), makeRow('proteina','Albumi',100), makeRow('carbo','Pane integrale',50), makeRow('verdura','Pomodoro',150)]},
+    {name:'Spuntino', rows:[makeRow('proteina','Yogurt greco 0%',200), makeRow('grasso','Mandorle',20)]},
+    {name:'Pranzo', rows:[makeRow('proteina','Petto di pollo',200), makeRow('carbo','Quinoa (cruda)',110), makeRow('verdura','Zucchine',200)]},
+    {name:'Cena', rows:[makeRow('proteina','Merluzzo',200), makeRow('carbo','Patate',220), makeRow('verdura','Broccoli',150)]}
+  ),
+  day(
+    {name:'Colazione', rows:[makeRow('proteina','Uova intere',120), makeRow('proteina','Albumi',80), makeRow('carbo','Pane integrale',50), makeRow('grasso','Parmigiano',10)]},
+    {name:'Pranzo', rows:[makeRow('proteina','Manzo magro',200), makeRow('carbo','Riso basmati (crudo)',100), makeRow('verdura','Lattuga',100)]},
+    {name:'Cena', rows:[makeRow('proteina','Salmone',200), makeRow('carbo','Patate',200), makeRow('verdura','Zucchine',200)]}
+  )
+];
+
+let WEEK=JSON.parse(localStorage.getItem(K_WEEK)||'null');
+let CURR_DAY=parseInt(localStorage.getItem(K_DAY)||'0',10);
+let CURR_MEAL=parseInt(localStorage.getItem(K_MEAL)||'0',10);
+let TARGETS=JSON.parse(localStorage.getItem(K_TGT)||'null')||{P:150,C:320,F:65,K:2600};
+if(!WEEK){ WEEK=JSON.parse(JSON.stringify(DEF)); precalc(); saveWeek(); }
+
+function saveWeek(){ localStorage.setItem(K_WEEK, JSON.stringify(WEEK)); }
+function saveTargets(){
+  const tP=parseFloat($id('tP').value)||0, tC=parseFloat($id('tC').value)||0, tF=parseFloat($id('tF').value)||0, tK=parseFloat($id('tK').value)||0;
+  TARGETS={P:tP,C:tC,F:tF,K:tK}; localStorage.setItem(K_TGT, JSON.stringify(TARGETS));
+  calcTotals();
+}
+function clearCache(){
+  localStorage.removeItem(K_WEEK); localStorage.removeItem(K_DAY); localStorage.removeItem(K_MEAL); localStorage.removeItem(K_TGT);
+  WEEK=JSON.parse(JSON.stringify(DEF)); precalc(); saveWeek(); CURR_DAY=0; CURR_MEAL=0; renderAll();
+}
+
+function foodOptions(cat,sel){
+  const lib=LIB[cat]||{};
+  return Object.keys(lib).sort().map(k=>`<option value="${k}"${k===sel?' selected':''}>${k}</option>`).join('');
+}
+function precalc(){
+  WEEK.forEach(day=>day.forEach(meal=>meal.rows.forEach(r=>{
+    const base=(LIB[r.cat]||{})[r.food]; if(!base){ r.P=r.C=r.F=0; r.K=0; return; }
+    r.P=+(base.P*r.g/100).toFixed(1);
+    r.C=+(base.C*r.g/100).toFixed(1);
+    r.F=+(base.F*r.g/100).toFixed(1);
+    r.K=Math.round(r.P*4 + r.C*4 + r.F*9);
+  })));
+}
+
+// ====== UI ======
+function renderDays(){
+  const wrap=$id('days'); wrap.innerHTML='';
+  DAYS.forEach((n,i)=>{
+    const b=document.createElement('button');
+    b.className='day'+(i===CURR_DAY?' active':'');
+    b.textContent=n;
+    b.onclick=()=>{ CURR_DAY=i; localStorage.setItem(K_DAY,String(i)); CURR_MEAL=0; localStorage.setItem(K_MEAL,'0'); renderTabs(); renderMeal(); calcTotals(); renderDays(); };
+    wrap.appendChild(b);
+  });
+}
+
+function renderTabs(){
+  const tabs=$id('mealtabs'); tabs.innerHTML='';
+  const names=WEEK[CURR_DAY].map(m=>m.name);
+  names.forEach((n,i)=>{
+    const b=document.createElement('button');
+    b.className='tab'+(i===CURR_MEAL?' active':'');
+    b.textContent=n;
+    b.onclick=()=>{ CURR_MEAL=i; localStorage.setItem(K_MEAL,String(i)); renderMeal(); renderTabs(); calcTotals(); };
+    tabs.appendChild(b);
+  });
+}
+
+function groupHTML(rows, mi, cat, label, dotCls){
+  const subset=rows.filter(r=>r.cat===cat);
+  let h=`<div class="group"><div class="groupHeader"><div class="groupTitle"><span class="dot ${dotCls}"></span>${label}</div><div class="btns"><button onclick="addRow(${mi},'${cat}')">+ Aggiungi ${label}</button></div></div><div class="groupRows">`;
+  if(subset.length===0) h+=`<div class="note">Nessun elemento.</div>`;
+  subset.forEach(row=>{
+    const ri=WEEK[CURR_DAY][mi].rows.indexOf(row);
+    const K=row.K||Math.round((row.P||0)*4+(row.C||0)*4+(row.F||0)*9);
+    h+=`<div class="row">
+      <label class="label">Alimento</label>
+      <select onchange="upd(${mi},${ri},'food',this.value)">${foodOptions(row.cat,row.food)}</select>
+      <div class="subrow">
+        <div><label class="label">Grammi</label><input type="number" min="0" step="1" value="${row.g||0}" onchange="upd(${mi},${ri},'g',this.value)"></div>
+        <div><label class="label">Kcal</label><div class="badge kcal">${K}</div></div>
+        <div><label class="label">Proteine</label><div class="badge prot">${(row.P||0).toFixed(1)} g</div></div>
+        <div><label class="label">Carbo</label><div class="badge carb">${(row.C||0).toFixed(1)} g</div></div>
+        <div><label class="label">Grassi</label><div class="badge fat">${(row.F||0).toFixed(1)} g</div></div>
+      </div>
+    </div>`;
+  });
+  h+=`</div></div>`;
+  return h;
+}
+
+function mealCard(mi, m){
+  return `<div class="card">
+    <div class="mealTitle">${m.name}</div>
+    ${groupHTML(m.rows,mi,'proteina','Proteine','prot')}
+    <div class="hr"></div>
+    ${groupHTML(m.rows,mi,'carbo','Carboidrati','carb')}
+    <div class="hr"></div>
+    ${groupHTML(m.rows,mi,'verdura','Verdure & Fibre','veg')}
+    <div class="hr"></div>
+    ${groupHTML(m.rows,mi,'grasso','Grassi & Extra','fat')}
+    <div class="totals" style="margin-top:10px">
+      <div class="pill"><div id="mpP">0</div><div class="note">Proteine</div></div>
+      <div class="pill"><div id="mpC">0</div><div class="note">Carbo</div></div>
+      <div class="pill"><div id="mpF">0</div><div class="note">Grassi</div></div>
+      <div class="pill"><div id="mpK">0</div><div class="note">Kcal</div></div>
+    </div>
+  </div>`;
+}
+
+function renderMeal(){
+  const cont=$id('mealContainer'); cont.innerHTML=mealCard(CURR_MEAL, WEEK[CURR_DAY][CURR_MEAL]);
+  calcTotals();
+}
+
+function prevMeal(){ const len=WEEK[CURR_DAY].length; CURR_MEAL=(CURR_MEAL+len-1)%len; localStorage.setItem(K_MEAL,String(CURR_MEAL)); renderMeal(); renderTabs(); }
+function nextMeal(){ const len=WEEK[CURR_DAY].length; CURR_MEAL=(CURR_MEAL+1)%len; localStorage.setItem(K_MEAL,String(CURR_MEAL)); renderMeal(); renderTabs(); }
+
+function addRow(mi,cat){ WEEK[CURR_DAY][mi].rows.push({cat,food:Object.keys(LIB[cat])[0],g:0}); saveWeek(); renderMeal(); }
+function upd(mi,ri,key,val){
+  const r=WEEK[CURR_DAY][mi].rows[ri];
+  if(key==='food') r.food=val;
+  if(key==='g') r.g=parseFloat(val)||0;
+  const base=(LIB[r.cat]||{})[r.food]||{P:0,C:0,F:0};
+  r.P=+(base.P*r.g/100).toFixed(1);
+  r.C=+(base.C*r.g/100).toFixed(1);
+  r.F=+(base.F*r.g/100).toFixed(1);
+  r.K=Math.round(r.P*4+r.C*4+r.F*9);
+  saveWeek(); calcTotals();
+}
+
+// ===== Pasti dinamici =====
+function addMeal(){
+  const baseNames=["Colazione","Spuntino","Pranzo","Pre-Workout","Post-Workout","Cena"];
+  // crea un nome progressivo "Spuntino 2", "Spuntino 3", altrimenti "Pasto X"
+  let nextName="Spuntino";
+  let count = WEEK[CURR_DAY].filter(m=>m.name.startsWith("Spuntino")).length + 1;
+  if(count>1) nextName = `Spuntino ${count}`;
+  const newMeal={name:nextName, rows:[]};
+  WEEK[CURR_DAY].push(newMeal);
+  CURR_MEAL=WEEK[CURR_DAY].length-1;
+  saveWeek();
+  renderTabs(); renderMeal(); calcTotals();
+}
+
+function deleteCurrentMeal(){
+  if(WEEK[CURR_DAY].length<=1){ alert('Deve rimanere almeno un pasto.'); return; }
+  const name=WEEK[CURR_DAY][CURR_MEAL].name;
+  if(!confirm(`Eliminare il pasto "${name}"?`)) return;
+  WEEK[CURR_DAY].splice(CURR_MEAL,1);
+  CURR_MEAL = Math.max(0, CURR_MEAL-1);
+  saveWeek();
+  renderTabs(); renderMeal(); calcTotals();
+}
+
+function resetDay(){ if(confirm('Resetto il giorno corrente?')){ WEEK[CURR_DAY]=[{name:'Colazione',rows:[]},{name:'Spuntino',rows:[]},{name:'Pranzo',rows:[]},{name:'Pre-Workout',rows:[]},{name:'Post-Workout',rows:[]},{name:'Cena',rows:[]}]; saveWeek(); CURR_MEAL=0; localStorage.setItem(K_MEAL,'0'); renderTabs(); renderMeal(); calcTotals(); } }
+function resetWeek(){ if(confirm('Sicuro di resettare tutta la settimana?')){ WEEK=JSON.parse(JSON.stringify(DEF)); precalc(); saveWeek(); CURR_DAY=0; CURR_MEAL=0; localStorage.setItem(K_DAY,'0'); localStorage.setItem(K_MEAL,'0'); renderAll(); } }
+function copyPrevDay(){ if(CURR_DAY===0){ alert('Il Lunedì non ha giorno precedente 😅'); return; } WEEK[CURR_DAY]=JSON.parse(JSON.stringify(WEEK[CURR_DAY-1])); saveWeek(); renderTabs(); renderMeal(); calcTotals(); }
+
+function exportWeek(){
+  let rows=["Giorno,Pasto,Alimento,g,P,C,F,K"];
+  WEEK.forEach((day,di)=>{
+    day.forEach(meal=>{
+      meal.rows.forEach(r=>{
+        rows.push(`${DAYS[di]},${meal.name},${r.food||''},${r.g||0},${r.P||0},${r.C||0},${r.F||0},${r.K||0}`);
+      });
+    });
+  });
+  const blob=new Blob([rows.join('\n')],{type:'text/csv'});
+  const url=URL.createObjectURL(blob);
+  const a=document.createElement('a'); a.href=url; a.download='planner_settimanale.csv'; a.click(); URL.revokeObjectURL(url);
+}
+
+// ===== Semaforo =====
+function setClass(el, cls){
+  el.classList.remove('ok','mid','bad');
+  if(cls) el.classList.add(cls);
+}
+function scoreClass(val, tgt){
+  if(tgt<=0) return '';
+  const diff=Math.abs(val - tgt)/tgt; // frazione
+  if(diff<=0.10) return 'ok';
+  if(diff<=0.20) return 'mid';
+  return 'bad';
+}
+
+function calcTotals(){
+  // Tot pasto
+  let p=0,c=0,f=0,k=0;
+  WEEK[CURR_DAY][CURR_MEAL].rows.forEach(r=>{ p+=r.P||0; c+=r.C||0; f+=r.F||0; k+=r.K||0; });
+  setText('mpP', p.toFixed(0)); setText('mpC', c.toFixed(0)); setText('mpF', f.toFixed(0)); setText('mpK', Math.round(k));
+
+  // Tot giorno
+  let P=0,C=0,F=0,K=0;
+  WEEK[CURR_DAY].forEach(m=>m.rows.forEach(r=>{ P+=r.P||0; C+=r.C||0; F+=r.F||0; K+=r.K||0; }));
+  $id('tP').value=TARGETS.P; $id('tC').value=TARGETS.C; $id('tF').value=TARGETS.F; $id('tK').value=TARGETS.K;
+  setText('totP', `${P.toFixed(0)} / ${TARGETS.P}`);
+  setText('totC', `${C.toFixed(0)} / ${TARGETS.C}`);
+  setText('totF', `${F.toFixed(0)} / ${TARGETS.F}`);
+  setText('totK', `${Math.round(K)} / ${TARGETS.K}`);
+
+  // Semaforo
+  setClass($id('pillP'), scoreClass(P, TARGETS.P));
+  setClass($id('pillC'), scoreClass(C, TARGETS.C));
+  setClass($id('pillF'), scoreClass(F, TARGETS.F));
+  setClass($id('pillK'), scoreClass(K, TARGETS.K));
+}
+
+function renderAll(){ renderDays(); renderTabs(); renderMeal(); calcTotals(); }
+
+document.addEventListener('DOMContentLoaded',()=>{
+  if(CURR_DAY<0||CURR_DAY>=DAYS.length){ CURR_DAY=0; localStorage.setItem(K_DAY,'0'); }
+  if(CURR_MEAL<0||CURR_MEAL>=WEEK[CURR_DAY].length){ CURR_MEAL=0; localStorage.setItem(K_MEAL,'0'); }
+  renderAll();
+});
+</script>
+</body>
+</html>
